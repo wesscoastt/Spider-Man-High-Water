@@ -3897,11 +3897,13 @@ function hand(av, s, t, pole, twist = 0, wrist = null) {
  * slouch  radians of upper back; head: carried forward and down
  * gait    { swing, bounce, sway, stride, out } multipliers on the walk
  * gaze    0..1 how long they hold your eye
+ * bulk    metres their clothes stand off them in front
  */
 const base = { rest: ['hang', 'pockets'], gest: 0.7, tempo: 1, stand: 0.03, slouch: 0.03, head: 0, gaze: 0.75, mood: 'neutral', gait: {} };
 const PERSONA = {
+  spider:   { rest: ['hang'], gest: 0.7, tempo: 1.0, stand: 0.045, slouch: 0.04, head: 0.02, gaze: 0.7, gait: { stride: 1.04, bounce: 1.1 } },
   peter:    { rest: ['pockets', 'hang', 'belt'], gest: 0.9, tempo: 1.25, stand: 0.015, slouch: 0.11, head: 0.05, gaze: 0.55, gait: { stride: 1.04, bounce: 1.1 } },
-  dez:      { rest: ['belt', 'hang', 'crossed'], gest: 1.2, tempo: 0.9, stand: 0.075, slouch: 0.02, gaze: 0.85, gait: { sway: 1.7, swing: 0.85, out: 0.10, stride: 0.95 } },
+  dez:      { bulk: 0.030, rest: ['belt', 'hang', 'crossed'], gest: 1.2, tempo: 0.9, stand: 0.075, slouch: 0.02, gaze: 0.85, gait: { sway: 1.7, swing: 0.85, out: 0.10, stride: 0.95 } },
   ruthie:   { rest: ['clasped', 'hip'], gest: 0.55, tempo: 0.7, stand: 0.0, slouch: 0.12, head: 0.02, gaze: 0.98, gait: { stride: 0.72, swing: 0.45, sway: 1.5, bounce: 0.6 } },
   calloway: { rest: ['crossed', 'hang'], gest: 0.5, tempo: 0.6, stand: 0.0, slouch: -0.03, head: -0.02, gaze: 0.95, gait: { stride: 1.08, swing: 0.8, sway: 0.7 } },
   naima:    { rest: ['strap', 'hang', 'hip'], gest: 0.75, tempo: 0.85, stand: 0.02, slouch: 0.0, gaze: 0.9, gait: { stride: 1.08 } },
@@ -3912,7 +3914,7 @@ const PERSONA = {
   quist:    { rest: ['clasped', 'behind'], gest: 1.3, tempo: 0.7, stand: 0.03, slouch: -0.05, head: -0.03, gaze: 0.95, mood: 'confident', gait: { stride: 1.0, swing: 0.8 } },
   thief_a:  { rest: ['pockets', 'hang'], gest: 0.6, tempo: 1.4, stand: 0.05, slouch: 0.12, gaze: 0.6, mood: 'tense', gait: { bounce: 1.3 } },
   thief_b:  { rest: ['hang', 'pockets'], gest: 0.6, tempo: 1.4, stand: 0.06, slouch: 0.10, gaze: 0.6, mood: 'tense', gait: {} },
-  tay:      { rest: ['clasped', 'pockets', 'strap'], gest: 0.7, tempo: 0.55, stand: 0.06, slouch: 0.08, head: -0.04, gaze: 0.7, gait: { stride: 0.88, sway: 1.7, swing: 0.8, out: 0.08 } },
+  tay:      { bulk: 0.085, rest: ['hang', 'pockets'], gest: 0.7, tempo: 0.55, stand: 0.06, slouch: 0.08, head: -0.04, gaze: 0.7, gait: { stride: 0.88, sway: 1.7, swing: 0.8, out: 0.08 } },
   brozz:    { rest: ['pockets', 'crossed'], gest: 0.7, tempo: 0.9, stand: 0.03, slouch: 0.14, head: 0.05, gaze: 0.5, mood: 'bored', gait: { swing: 0.6 } },
   tech:     { rest: ['belt', 'hang'], gest: 0.7, slouch: 0.08, gaze: 0.6 },
   kiro:     { rest: ['crossed', 'pockets', 'hang'], gest: 0.8, tempo: 1.7, stand: 0.0, slouch: 0.18, head: 0.08, gaze: 0.35, gait: { bounce: 1.2, swing: 0.7 } },
@@ -3937,19 +3939,23 @@ const PERSONA = {
   errol:    { rest: ['belt', 'hang'], gest: 0.6, tempo: 0.7, stand: 0.05, slouch: 0.09, gait: { sway: 1.3, stride: 0.92 } },
 };
 for (const k in PERSONA) PERSONA[k] = { ...base, ...PERSONA[k], gait: { ...PERSONA[k].gait } };
-const persona = (av) => PERSONA[av.who] || PERSONA[(av.who || '').replace(/_seat$|_\d+$|^resc_/g, '')] || base;
+// the suit has no pockets and no belt, so in it he does not stand like Peter
+const persona = (av) => (av.mode === 'spider' && PERSONA.spider) || PERSONA[av.who] || PERSONA[(av.who || '').replace(/_seat$|_\d+$|^resc_/g, '')] || base;
 
 // ---------------------------------------------------------- hands at rest
 // (side, figure) -> [x, y, z, pole x, y, z, forearm twist, wrist]
+// twist: more is thumb up, palm in, then palm up. At 0.25 a hanging hand has
+// its palm to the back and its knuckles to the front, which nobody's does; at
+// about 1.3 the palm is on the thigh. Judge it by the palm, not by the arm.
 
 const REST = {
-  hang:    (s, f) => [s * (f.shX + 0.052 + f.belly * 0.035), -0.045, 0.050, s * 0.45, 0, -1, s * 0.25, [0.10, 0, 0]],
-  pockets: (s, f) => [s * (0.168 * f.w + 0.014), 0.018, 0.072 + f.belly * 0.03, s * 0.75, 0, -1, s * 0.1, [0.25, 0, -0.22]],
-  belt:    (s, f) => [s * (0.128 * f.w), 0.012, 0.145 + f.belly * 0.085, s, -0.1, -0.35, s * 0.5, [0.55, 0, -0.35]],
-  clasped: (s, f) => [s * 0.042, 0.022, 0.165 + f.belly * 0.10, s, -0.35, -0.15, s * 0.45, [0.25, 0, -0.75]],
-  behind:  (s, f) => [s * 0.045, 0.000, -0.165, s, 0, -0.3, s * -0.3, [-0.1, 0, -0.55]],
+  hang:    (s, f) => [s * (f.shX + 0.052 + f.belly * 0.035), -0.045, 0.050, s * 0.45, 0, -1, s * 1.32, [0.02, 0, 0]],
+  pockets: (s, f) => [s * (0.168 * f.w + 0.014), 0.018, 0.072 + f.belly * 0.03, s * 0.75, 0, -1, s * 1.15, [0.15, 0, -0.08]],
+  belt:    (s, f) => [s * (0.130 * f.w), 0.028, 0.138 + f.belly * 0.085, s, -0.1, -0.35, s * 0.7, [0.20, 0, -0.10]],
+  clasped: (s, f) => [s * 0.042, 0.022, 0.165 + f.belly * 0.10, s, -0.35, -0.15, s * 1.15, [0.25, 0, -0.75]],
+  behind:  (s, f) => [s * 0.045, 0.000, -0.165, s, 0, -0.3, s * 0.9, [-0.1, 0, -0.55]],
   crossed: (s, f) => [s * -0.085, s > 0 ? 0.225 : 0.190, (s > 0 ? 0.185 : 0.225) + f.belly * 0.06, s * 0.75, -0.75, 0.1, s * 0.5, [0.1, 0, -0.35]],
-  hips:    (s, f) => [s * (0.172 * f.w + 0.020), 0.075, 0.030, s, 0, -0.3, s * -0.4, [0.35, 0, -0.75]],
+  hips:    (s, f) => [s * (0.172 * f.w + 0.040), 0.090, 0.050, s, 0, -0.45, s * 1.9, [0.10, 0, -0.30]],
   strap:   (s, f) => s > 0 ? [0.090, 0.330, 0.150, 0.55, -0.85, 0.05, 0.6, [0.35, 0, -0.3]] : REST.hang(s, f),
   // a hand on the shoulder radio
   radio:   (s, f) => s < 0 ? [-0.100, 0.415, 0.140, -0.55, -0.85, 0.05, -0.6, [0.35, 0, 0.3]] : REST.hang(s, f),
@@ -3957,17 +3963,18 @@ const REST = {
   lap:     (s, f) => [s * 0.112, 0.045 + f.belly * 0.01, 0.235, s * 0.8, 0, -1, s * 0.4, [0.35, 0, -0.15]],
 };
 
+const ON_FRONT = new Set(['belt', 'clasped', 'crossed']);
 const ELBOW = [0.42, -1, -0.28];
 /** hands in conversation; x is for the hand's own side */
 const TALK = {
-  open:   { x: 0.235, y: 0.150, z: 0.315, tw: -0.9, w: [0.15, 0, 0.15], hold: 1.1 },
-  beat:   { x: 0.165, y: 0.195, z: 0.300, tw: 0.2, w: [0.0, 0, 0], hold: 0.7, bob: 0.050 },
-  point:  { x: 0.110, y: 0.270, z: 0.420, tw: 0.5, w: [-0.15, 0, 0], hold: 0.8, bob: 0.035 },
+  open:   { x: 0.235, y: 0.150, z: 0.315, tw: 1.7, w: [0.15, 0, 0.15], hold: 1.1 },
+  beat:   { x: 0.165, y: 0.195, z: 0.300, tw: 1.1, w: [0.0, 0, 0], hold: 0.7, bob: 0.050 },
+  point:  { x: 0.110, y: 0.270, z: 0.420, tw: 1.0, w: [-0.15, 0, 0], hold: 0.8, bob: 0.035 },
   chest:  { x: 0.015, y: 0.275, z: 0.165, tw: 0.6, w: [0.1, 0, -0.5], hold: 1.2 },
-  wave:   { x: 0.340, y: 0.240, z: 0.255, tw: -0.5, w: [-0.3, 0, 0.2], hold: 0.5 },
-  small:  { x: 0.170, y: 0.105, z: 0.265, tw: -0.3, w: [0.1, 0, 0], hold: 0.8, bob: 0.025 },
-  shrug:  { x: 0.300, y: 0.165, z: 0.235, tw: -1.0, w: [-0.1, 0, 0.3], hold: 0.9, both: true, lift: 1 },
-  frame:  { x: 0.150, y: 0.190, z: 0.330, tw: 0.0, w: [0, 0, 0], hold: 1.1, both: true, bob: 0.035 },
+  wave:   { x: 0.340, y: 0.240, z: 0.255, tw: 0.8, w: [-0.3, 0, 0.2], hold: 0.5 },
+  small:  { x: 0.170, y: 0.105, z: 0.265, tw: 0.8, w: [0.1, 0, 0], hold: 0.8, bob: 0.025 },
+  shrug:  { x: 0.300, y: 0.165, z: 0.235, tw: 1.7, w: [-0.1, 0, 0.3], hold: 0.9, both: true, lift: 1 },
+  frame:  { x: 0.150, y: 0.190, z: 0.330, tw: 1.0, w: [0, 0, 0], hold: 1.1, both: true, bob: 0.035 },
   chin:   { x: 0.025, y: 0.470, z: 0.185, tw: 0.4, w: [0.5, 0, -0.2], hold: 1.8 },
 };
 const BY_MOOD = {
@@ -4097,6 +4104,8 @@ function arms(av, rest, dt, allow = 1) {
   m.lift += ((G?.g.lift || 0) - m.lift) * (1 - Math.exp(-dt * 7));
   for (const s of [1, -1]) {
     let goal = REST[rest](s, f), stiff = 5.2;
+    // big clothes: the hands go round the outside of them, elbows out
+    if (P.bulk && ON_FRONT.has(rest)) { goal[2] += P.bulk; goal[1] -= P.bulk * 0.35; goal[5] = 0; }
     if (G && (G.g.both || G.side === s) && !(rest === 'radio' && s < 0)) {
       const g = G.g, k = G.size * lerp(0.8, 1.05, Math.min(1, P.gest));
       const bob = (g.bob || 0) * m.loud * Math.sin(G.t * 9);
@@ -4243,7 +4252,7 @@ const MOVES = {
     // arms: lead hand high going up; spread and back coming down; swept back in a dive
     j.shoulderL.rotation.set(lerp(-0.55, 0.35, dn) - up * 1.3 + dive * 0.35, 0, lerp(0.55, 1.15, dn) - dive * 0.75 + fl);
     j.shoulderR.rotation.set(lerp(0.25, 0.45, dn) + up * 0.55 + dive * 0.25, 0, -lerp(0.45, 1.25, dn) + dive * 0.85 + fl);
-    j.elbowL.rotation.x = -lerp(0.75, 0.45, dn) + dive * 0.3; j.elbowR.rotation.x = -lerp(1.05, 0.55, dn) + dive * 0.4;
+    j.elbowL.rotation.x = -lerp(0.75, 0.45, dn) + dive * 0.3; j.elbowR.rotation.x = -lerp(1.05, 0.55, dn) + dive * 0.4; j.elbowL.rotation.y = 0.75; j.elbowR.rotation.y = -0.75;
     j.handL.rotation.x = -0.35 * dn; j.handR.rotation.x = -0.35 * dn;
   },
 
@@ -4260,7 +4269,7 @@ const MOVES = {
     const heel = 0.7 * hard * k; roll(heel, _r);
     foot(av, -1, -(f.hipX + 0.05 + 0.03 * k), _r.y, -0.20 * hard * k + _r.z, -0.25, heel);
     // the right hand goes to the floor on a hard one; the left is out for balance
-    j.shoulderL.rotation.set(0.75 * k, 0, 0.35 + 0.8 * k); j.elbowL.rotation.x = -0.35 - 0.3 * k;
+    j.shoulderL.rotation.set(0.75 * k, 0, 0.35 + 0.8 * k); j.elbowL.rotation.x = -0.35 - 0.3 * k; j.elbowL.rotation.y = 0.75;
     j.shoulderR.rotation.set(lerp(-0.4, -0.75, hard) * k, 0, -0.30 - 0.12 * k); j.elbowR.rotation.x = -0.6 * k * (1 - hard) - 0.12;
     void m;
   },
@@ -4279,7 +4288,7 @@ const MOVES = {
     j.neck.rotation.x = -0.12; j.head.rotation.set(-0.16 - 0.12 * dn + 0.10 * up, s * -0.18, s * 0.10);
     const A = R ? 'R' : 'L', B = R ? 'L' : 'R';
     j['shoulder' + A].rotation.set(-0.22 + 0.18 * dn, 0, s * (2.78 - 0.10 * up)); j['elbow' + A].rotation.x = -0.14 - 0.22 * up; j['hand' + A].rotation.x = 0.25;
-    j['shoulder' + B].rotation.set(0.55 * dn - 1.75 * up * up + 0.10, 0, -s * (0.62 + 0.25 * dn - 0.15 * up) + flow); j['elbow' + B].rotation.x = -0.45 - 0.35 * dn;
+    j['shoulder' + B].rotation.set(0.55 * dn - 1.75 * up * up + 0.10, 0, -s * (0.62 + 0.25 * dn - 0.15 * up) + flow); j['elbow' + B].rotation.x = -0.45 - 0.35 * dn; j['elbow' + B].rotation.y = -s * 0.75;
     // legs: trail together, then whip through; never quite in step
     j.hipL.rotation.set(0.34 * dn - 1.05 * up + flow - 0.08, 0, 0.05); j.hipR.rotation.set(0.10 * dn - 1.35 * up - flow - 0.16, 0, -0.05);
     j.kneeL.rotation.x = 0.46 - 0.28 * dn + 0.20 * up; j.kneeR.rotation.x = 0.80 - 0.28 * dn + 0.45 * up;
@@ -4341,7 +4350,7 @@ function locomotion(av) {
   for (const s of [1, -1]) {
     const k = lag * s, N = s > 0 ? 'L' : 'R', fwd = clamp01(-k);
     j['shoulder' + N].rotation.set(k * lerp(0.36, 0.85, run) * sw + lerp(0.02, 0.12, run), s * 0.16 * run, s * lerp(out, 0.20 + (g.out || 0) * 0.6, run) - s * fwd * lerp(0.05, 0.16, run), 'XYZ');
-    j['elbow' + N].rotation.x = -lerp(0.22 + fwd * 0.34 * sw, 1.45 + fwd * 0.25 - clamp01(k) * 0.35, run);
+    j['elbow' + N].rotation.x = -lerp(0.22 + fwd * 0.34 * sw, 1.45 + fwd * 0.25 - clamp01(k) * 0.35, run); j['elbow' + N].rotation.y = s * 0.95;      // thumbs lead
     j['hand' + N].rotation.x = k * 0.12 * (1 - run);
   }
   m.arm.L = m.arm.R = null;                          // the resting hands start again from wherever they are put
